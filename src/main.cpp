@@ -1,23 +1,9 @@
-// ESP32 Ethernet Devboard - Üretim Test Kodu (modem/DHCP GEREKTİRMEZ)
-// Kart doğrudan bilgisayara Ethernet kablosuyla bağlanarak test edilir.
-//
-// Karta sabit IP verilir: 169.254.100.100 / 255.255.0.0
-// Bilgisayarın Ethernet kartı da aynı ağda olmalı:
-//   - DHCP bırakılırsa Windows ~30-60 sn sonra kendine 169.254.x.x verir (otomatik), VEYA
-//   - Elle: IP 169.254.100.1, maske 255.255.0.0
-//
-// Testler:
-//   1) Kod yükleme / seri port  -> bu çıktıyı görüyorsanız yükleme çalışıyor
-//   2) PHY (LAN8720) algılandı  -> "PHY: BASARILI"
-//   3) Link UP                  -> kablo + bilgisayar kartı ile fiziksel bağlantı
-//   4) Bilgisayardan:  ping 169.254.100.100   ve   http://169.254.100.100  (cevap "ESP32 ETH OK")
-//   5) Kart her saniye UDP broadcast (port 4210) yollar
-
 #include <Arduino.h>
 #include <ETH.h>
 #include <WebServer.h>
 #include <WiFiUdp.h>
 
+// LAN8720 PHY'nin ESP32 üzerindeki donanim baglanti ayarlari.
 #define ETH_ADDR 1
 #define ETH_POWER_PIN -1
 #define ETH_MDC_PIN 23
@@ -25,16 +11,19 @@
 #define ETH_TYPE ETH_PHY_LAN8720
 #define ETH_CLK_MODE ETH_CLOCK_GPIO17_OUT
 
+// Dogrudan bilgisayar baglantisi icin kullanilan sabit ag ayarlari.
 IPAddress testIp(169, 254, 100, 100);
 IPAddress testGw(169, 254, 100, 1);
 IPAddress testMask(255, 255, 0, 0);
 
+// HTTP sunucusu, UDP yayini ve Ethernet test durumunu tutan degiskenler.
 WebServer server(80);
 WiFiUDP udp;
 bool phyOk = false;
 bool linkUp = false;
 unsigned long httpHits = 0;
 
+// Ethernet baslama, link ve IP olaylarini seri porta yazar; link durumunu gunceller.
 void WiFiEvent(WiFiEvent_t event)
 {
   switch (event)
@@ -66,17 +55,20 @@ void WiFiEvent(WiFiEvent_t event)
 
 void setup()
 {
+  // Seri tanilama ciktilarini baslat.
   Serial.begin(115200);
   delay(500);
   Serial.println("\n=== ESP32 Ethernet Devboard Test ===");
   Serial.println("Kod yukleme/seri port: CALISIYOR");
 
+  // Ethernet olaylarini dinle ve LAN8720 PHY'yi baslat.
   WiFi.onEvent(WiFiEvent);
   phyOk = ETH.begin(ETH_ADDR, ETH_POWER_PIN, ETH_MDC_PIN, ETH_MDIO_PIN, ETH_TYPE, ETH_CLK_MODE);
   Serial.printf("PHY (LAN8720): %s\n", phyOk ? "BASARILI" : "BASARISIZ");
   if (!phyOk)
     Serial.println("-> Ethernet cipi algilanamadi (cip/lehim/guc sorunu).");
 
+  // Kok HTTP adresine test yaniti ver ve UDP 4210 portunu kullanima hazirla.
   server.on("/", []()
             {
     httpHits++;
@@ -87,13 +79,16 @@ void setup()
 
 void loop()
 {
+  // Gelen HTTP isteklerini isle.
   server.handleClient();
 
+  // Seri durum kontrolu ve UDP yayini saniyede bir kez yapilir.
   static unsigned long lastPrint = 0;
   if (millis() - lastPrint < 1000)
     return;
   lastPrint = millis();
 
+  // PHY basarisizsa veya fiziksel Ethernet linki yoksa testi beklet.
   if (!phyOk)
   {
     Serial.println("PHY BASARISIZ");
@@ -106,6 +101,7 @@ void loop()
     return;
   }
 
+  // Link geldikten sonra sabit IP'yi uygula; basarisizsa sonraki turda yeniden dene.
   // Sabit IP: START olayında ayarlanamıyor (DHCP istemcisi çalışıyor), link UP olunca ayarla
   if (ETH.localIP() != testIp)
   {
@@ -114,6 +110,7 @@ void loop()
     return;
   }
 
+  // Baglanti bilgilerini yazdir ve bilgisayara UDP broadcast gonder.
   Serial.printf("Link: UP %d Mbps %s | IP=%s | MAC=%s | HTTP istek=%lu\n",
                 ETH.linkSpeed(), ETH.fullDuplex() ? "full" : "half",
                 ETH.localIP().toString().c_str(), ETH.macAddress().c_str(), httpHits);
