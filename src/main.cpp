@@ -20,7 +20,7 @@ IPAddress testMask(255, 255, 0, 0);
 WebServer server(80);
 WiFiUDP udp;
 bool phyOk = false;
-bool linkUp = false;
+bool linkUp = false; 
 unsigned long httpHits = 0;
 
 // Ethernet baslama, link ve IP olaylarini seri porta yazar; link durumunu gunceller.
